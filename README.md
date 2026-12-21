@@ -61,7 +61,8 @@ grants and default connections do not gain any new scopes automatically.
 Mail tools respect the platform's existing `MAILBOX_READING_ENABLED` gate.
 
 Organization tools are hidden and unavailable by default. They require
-`MAIL_ORGANIZATION_ENABLED=true`, `promise.mail.read` and the matching organization
+`MAIL_ORGANIZATION_ENABLED=true`, `promise.mail.read`, an affirmative
+account-specific capability response and the matching organization
 platform release. They are **read-only**: previews are stored candidates, not an
 exhaustive or provider-verified Inbox count. Follow `manageUrl` for explicit
 per-mailbox activation, pause, separately confirmed existing-mail cleanup, keep

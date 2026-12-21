@@ -134,9 +134,11 @@ capabilities; publish it only after the coordinated runtime rollout.
 
 ## Premium organization tools rollout
 
-The dark release keeps 18 tools. Leave `MAIL_ORGANIZATION_ENABLED` unset.
-Only an explicit `true` at startup exposes 20 tools; change the deployment
-smoke expectations as part of a separately approved activation. Deploy platform support for
+Public discovery stays at 18 tools. `MAIL_ORGANIZATION_ENABLED=true` enables
+per-request discovery against `mailOrganization.capability`. Only a mail-read
+grant with a positive platform response gets 20 tools. Do not cache the result
+across grants. Missing authorization or a failed probe hides both tools. The
+workflow exercises both catalogs with fixtures and expects 18 publicly. Deploy platform support for
 `mailOrganization.agentStatus`, `mailOrganization.preview`, and the reviewed
 web management controls first. Native controls use the synchronized
 `mail.organization.v1` contract. These two MCP tools remain read-only and use

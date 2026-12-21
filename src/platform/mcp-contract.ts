@@ -17,6 +17,7 @@ export const MCP_ALLOWED_SCOPES = [
 ] as const;
 export type McpScope = typeof MCP_ALLOWED_SCOPES[number];
 
+export const MCP_ORGANIZATION_CAPABILITY = "mailOrganization.capability";
 export const MCP_READ_TOOL_NAMES = [
   "list_email_categories",
   "list_emails",

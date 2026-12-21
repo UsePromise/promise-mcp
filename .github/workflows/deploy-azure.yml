@@ -34,6 +34,7 @@ jobs:
       PROMISE_PLATFORM_API_URL: ${{ vars.PRODUCTION_API_URL }}
       PROMISE_APP_URL: ${{ vars.PROMISE_APP_URL }}
       PROMISE_SITE_URL: ${{ vars.PROMISE_SITE_URL }}
+      MAIL_ORGANIZATION_ENABLED: "true"
 
     steps:
       - uses: actions/checkout@v4
@@ -128,6 +129,7 @@ jobs:
                 PROMISE_PLATFORM_API_URL="${PROMISE_PLATFORM_API_URL}" \
                 PROMISE_APP_URL="${PROMISE_APP_URL}" \
                 PROMISE_SITE_URL="${PROMISE_SITE_URL}" \
+                MAIL_ORGANIZATION_ENABLED="${MAIL_ORGANIZATION_ENABLED}" \
               --only-show-errors
           else
             az containerapp create \
@@ -151,6 +153,7 @@ jobs:
                 PROMISE_PLATFORM_API_URL="${PROMISE_PLATFORM_API_URL}" \
                 PROMISE_APP_URL="${PROMISE_APP_URL}" \
                 PROMISE_SITE_URL="${PROMISE_SITE_URL}" \
+                MAIL_ORGANIZATION_ENABLED="${MAIL_ORGANIZATION_ENABLED}" \
               --only-show-errors
           fi
 
