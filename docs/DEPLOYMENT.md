@@ -131,3 +131,18 @@ Rollback MCP first to hide the added tools; old API and grant behavior remains
 compatible. Rolling the platform back rejects new scopes/procedures rather than
 widening old grants. Registry metadata describes this release's source
 capabilities; publish it only after the coordinated runtime rollout.
+
+## Premium organization tools rollout
+
+The dark release keeps 18 tools. Leave `MAIL_ORGANIZATION_ENABLED` unset.
+Only an explicit `true` at startup exposes 20 tools; change the deployment
+smoke expectations as part of a separately approved activation. Deploy platform support for
+`mailOrganization.agentStatus`, `mailOrganization.preview`, and the reviewed
+web management controls first. Native controls use the synchronized
+`mail.organization.v1` contract. These two MCP tools remain read-only and use
+the existing explicit mail-read scope; deploying them never enables filing.
+The platform reuses its durable mailbox-action queue and outbox, with policy
+state under account settings; no migration or separate scheduler is required.
+
+Check the tool surface after the new Container App revision is ready. A healthy
+old revision can serve `/healthz` while rollout is still in progress.

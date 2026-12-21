@@ -25,6 +25,8 @@ export const MCP_READ_TOOL_NAMES = [
   "get_calendar_today",
   "get_commerce_items",
   "get_relationship_context",
+  "get_mail_organization",
+  "preview_mail_organization",
 ] as const;
 export type McpReadToolName = typeof MCP_READ_TOOL_NAMES[number];
 
@@ -54,6 +56,8 @@ export const mcpReadInputs = {
     limit, offset: z.number().int().min(0).max(5000).default(0),
   }).strict(),
   get_relationship_context: z.object({ contactId: uuid }).strict(),
+  get_mail_organization: z.object({ connectionId: uuid.optional() }).strict(),
+  preview_mail_organization: z.object({ connectionId: uuid, limit: z.number().int().min(1).max(20).default(20) }).strict(),
 };
 
 const page = {
@@ -77,6 +81,22 @@ type ReadTool = {
 };
 
 export const mcpReadTools = {
+  get_mail_organization: {
+    title: "Get inbox organization status",
+    description: "List owned Gmail/Outlook mailbox connection IDs, Premium eligibility, inbox organization status, recent filing receipts and a Promise review link. Optionally select one connectionId. Enable, pause, undo and historical cleanup require review and confirmation in Promise; this tool never changes mail.",
+    procedure: "mailOrganization.agentStatus",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({ connectionId: uuidProperty }),
+  },
+  preview_mail_organization: {
+    title: "Preview inbox organization",
+    description: "Preview up to 20 stored candidate emails for Premium inbox organization. Use a connectionId from get_mail_organization. Keep the platform's reasons for people, actions, sensitive or uncertain mail staying in Inbox. This is not a full mailbox scan; actual Inbox location is verified before any later move. No folders or messages are changed. Direct the user to the Promise review link to enable, pause, undo or separately confirm historical cleanup.",
+    procedure: "mailOrganization.preview",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({
+      connectionId: uuidProperty, limit: { type: "integer", minimum: 1, maximum: 20, default: 20 },
+    }, ["connectionId"]),
+  },
   list_email_categories: {
     title: "List email categories",
     description: "Discover Promise's canonical email category IDs and descriptions before listing mail. Reports whether stored-mail reading is enabled.",

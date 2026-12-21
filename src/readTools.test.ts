@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { once } from "node:events";
 import superjson from "superjson";
-import { executePromiseTool, mcpToolDefinitions } from "./toolHandlers.js";
 import { MCP_READ_TOOL_NAMES, mcpReadInputs, mcpReadTools } from "./platform/mcp-contract.js";
 import { signupUrl } from "./config.js";
-import { handleMcpJsonRpc } from "./mcpProtocol.js";
-import { startServer } from "./server.js";
+process.env.MAIL_ORGANIZATION_ENABLED = "true";
+const { executePromiseTool, mcpToolDefinitions } = await import("./toolHandlers.js");
+const { handleMcpJsonRpc } = await import("./mcpProtocol.js");
+const { startServer } = await import("./server.js");
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -19,6 +20,8 @@ const args = {
   get_calendar_today: { limit: 3, offset: 3 },
   get_commerce_items: { limit: 4, offset: 8 },
   get_relationship_context: { contactId: id },
+  get_mail_organization: {},
+  preview_mail_organization: { connectionId: id, limit: 5 },
 };
 
 test("new tools request only their explicit scopes and never query without authorization", async () => {
@@ -77,6 +80,9 @@ test("invalid category, UUID, pagination, dates, extra fields and ranges never r
     ["get_calendar_today", { offset: 5001 }],
     ["get_commerce_items", { limit: 0 }],
     ["get_relationship_context", {}],
+    ["get_mail_organization", { confirmed: true }],
+    ["preview_mail_organization", { connectionId: id, limit: 21 }],
+    ["preview_mail_organization", { connectionId: id, action: "enable" }],
   ] as const) {
     const result = await executePromiseTool(name, input, { accessToken: "pmcp_test" });
     assert.equal(result.isError, true);

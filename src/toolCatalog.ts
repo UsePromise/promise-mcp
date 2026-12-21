@@ -148,7 +148,8 @@ export const promiseTools: PromiseMcpTool[] = [
     scopes: ["promise.memory.read", "promise.evidence.read", "promise.draft.write"],
     safety: "Do not send email in v1. Return a draft and Promise confirmation link.",
   },
-  ...MCP_READ_TOOL_NAMES.map((name): PromiseMcpTool => ({
+  ...MCP_READ_TOOL_NAMES.filter((name) => process.env.MAIL_ORGANIZATION_ENABLED === "true"
+    || (name !== "get_mail_organization" && name !== "preview_mail_organization")).map((name): PromiseMcpTool => ({
     name,
     title: mcpReadTools[name].title,
     description: mcpReadTools[name].description,
