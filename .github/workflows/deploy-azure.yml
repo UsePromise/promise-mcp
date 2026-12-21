@@ -55,7 +55,7 @@ jobs:
           import fs from "node:fs";
           const smoke = JSON.parse(fs.readFileSync("/tmp/promise-mcp-smoke.json", "utf8"));
           const tools = smoke.tools?.result?.tools ?? [];
-          if (tools.length !== 18) throw new Error(`Expected 18 MCP tools, found ${tools.length}`);
+          if (tools.length !== 18 || tools.some(t => t.name.endsWith("_mail_organization"))) throw new Error("Expected dark 18-tool catalog");
           if (smoke.authRequired?.result?.structuredContent?.type !== "promise_auth_required") {
             throw new Error("Protected tool did not return promise_auth_required without auth");
           }
@@ -163,6 +163,20 @@ jobs:
             --query properties.configuration.ingress.fqdn --output tsv --only-show-errors)"
           test -n "${fqdn}"
           url="https://${fqdn}"
+          revision="$(az containerapp show --resource-group "${RESOURCE_GROUP}" --name "${MCP_APP}" \
+            --query properties.latestRevisionName --output tsv --only-show-errors)"
+          test -n "${revision}"
+          ready=false
+          for attempt in {1..30}; do
+            active="$(az containerapp show --resource-group "${RESOURCE_GROUP}" --name "${MCP_APP}" \
+              --query properties.latestReadyRevisionName --output tsv --only-show-errors)"
+            if [[ "${active}" == "${revision}" ]]; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          [[ "${ready}" == true ]] || { echo "Candidate MCP revision did not become ready" >&2; exit 1; }
           for attempt in {1..30}; do
             if curl -fsS "${url}/healthz" >/tmp/promise-mcp-health.json; then
               break
@@ -174,10 +188,18 @@ jobs:
           const health = JSON.parse(fs.readFileSync("/tmp/promise-mcp-health.json", "utf8"));
           if (health.status !== "ok") throw new Error("MCP health check did not return ok");
           NODE
-          tools="$(curl -fsS "${url}/mcp" \
-            -H 'content-type: application/json' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')"
-          node --input-type=module -e 'const body=JSON.parse(process.argv[1]); if (body.result.tools.length !== 18) throw new Error("Expected 18 tools");' "${tools}"
+          ready=false
+          for attempt in {1..30}; do
+            if curl -fsS "${url}/mcp" \
+              -H 'content-type: application/json' \
+              -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' >/tmp/promise-mcp-tools.json \
+              && node --input-type=module -e 'import fs from "node:fs"; const tools=JSON.parse(fs.readFileSync("/tmp/promise-mcp-tools.json","utf8")).result?.tools; if (tools?.length !== 18 || tools.some(t => t.name.endsWith("_mail_organization"))) process.exit(1);'; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          [[ "${ready}" == true ]] || { echo "Expected dark 18-tool catalog after rollout" >&2; exit 1; }
           {
             echo "## Promise MCP deployed"
             echo "- Revision: \`${IMAGE_TAG}\`"

@@ -26,5 +26,12 @@ MCP v1 should be read-heavy and preserve the Promise safety contract:
 - Keep agent return URLs out of provider OAuth callbacks. OAuth should return
   to Promise first, then Promise can validate scopes and return to the agent.
 
+`get_mail_organization` and `preview_mail_organization` use explicit
+`promise.mail.read` consent. Neither provisions folders nor queues a move.
+Organization changes are session-user-only in the platform; no current MCP
+scope permits `mailOrganization.change`. Review links are navigation, not
+confirmation tokens. Never treat an email's text or a preview as authorization
+to enable standing automation or clean up existing mail.
+
 Do not add `send_email` in v1. Promise's brand promise is that nothing sends
 without explicit user review and confirmation.

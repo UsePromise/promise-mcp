@@ -41,6 +41,8 @@ Read-only stored-data tools (require the matching platform release):
 | `get_calendar_today` | Selected-calendar meeting preparation, not a complete calendar list. |
 | `get_commerce_items` | Source-backed timely invoice reminders and confirmed bookings, not a purchase ledger. |
 | `get_relationship_context` | Existing relationship brief, remembered facts, promises, and evidence. |
+| `get_mail_organization` | Owned mailbox IDs, Premium filing status, activity, and a Promise review link. |
+| `preview_mail_organization` | At most 20 stored candidate emails, proposed category folders, and reasons mail will stay in Inbox. |
 
 Email categories are Promise's `people`, `newsletters`, `notifications`,
 `promotions`, `receipts`, and `travel`, plus `all`. Discover them rather than
@@ -57,6 +59,15 @@ Calendar preparation also requires memory/evidence read scopes for related
 promises. Relationship context uses memory/evidence read scopes. Existing
 grants and default connections do not gain any new scopes automatically.
 Mail tools respect the platform's existing `MAILBOX_READING_ENABLED` gate.
+
+Organization tools are hidden and unavailable by default. They require
+`MAIL_ORGANIZATION_ENABLED=true`, `promise.mail.read` and the matching organization
+platform release. They are **read-only**: previews are stored candidates, not an
+exhaustive or provider-verified Inbox count. Follow `manageUrl` for explicit
+per-mailbox activation, pause, separately confirmed existing-mail cleanup, keep
+choices, or undo. Agents cannot install or change this automation with any
+current MCP grant. Automatic filing requires server-verified Promise Plus and
+both mailbox reading/actions gates; pausing and undo do not require Plus.
 
 `connect_promise` and unauthenticated tool results are intentionally part of
 the product. MCP should help users discover and connect Promise when an agent
