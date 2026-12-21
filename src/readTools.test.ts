@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { once } from "node:events";
+import superjson from "superjson";
+import { executePromiseTool, mcpToolDefinitions } from "./toolHandlers.js";
+import { MCP_READ_TOOL_NAMES, mcpReadInputs, mcpReadTools } from "./platform/mcp-contract.js";
+import { signupUrl } from "./config.js";
+import { handleMcpJsonRpc } from "./mcpProtocol.js";
+import { startServer } from "./server.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+const id = "11111111-1111-4111-8111-111111111111";
+const args = {
+  list_email_categories: {},
+  list_emails: { category: "receipts", query: " invoice ", limit: 2, from: "store@example.test" },
+  get_email: { id },
+  get_email_thread: { threadId: id },
+  get_calendar_today: { limit: 3, offset: 3 },
+  get_commerce_items: { limit: 4, offset: 8 },
+  get_relationship_context: { contactId: id },
+};
+
+test("new tools request only their explicit scopes and never query without authorization", async () => {
+  globalThis.fetch = async () => { throw new Error("Must not fetch"); };
+  for (const name of MCP_READ_TOOL_NAMES) {
+    const result = await executePromiseTool(name, args[name], { clientName: "Agent" });
+    const content = result.structuredContent as { requiredScopes: string[]; authorizationUrl: string };
+    assert.deepEqual(content.requiredScopes, mcpReadTools[name].scopes);
+    const url = new URL(content.authorizationUrl);
+    assert.equal(url.searchParams.get("mcpScopes"), mcpReadTools[name].scopes.join(" "));
+    assert.equal(url.searchParams.get("mcpClient"), "Agent");
+  }
+  const defaultScopes = new URL(signupUrl({})).searchParams.get("mcpScopes")!;
+  assert.ok(!defaultScopes.includes("promise.mail.read"));
+  assert.ok(!defaultScopes.includes("promise.calendar.read"));
+  assert.ok(!defaultScopes.includes("promise.commerce.read"));
+});
+
+test("each read tool uses the platform contract, GET serialization, bearer auth and preserves evidence/pagination", async () => {
+  for (const name of MCP_READ_TOOL_NAMES) {
+    const output = {
+      items: [{ id, sourceQuote: "untrusted source text", confidence: 0.6 }],
+      nextCursor: "opaque", hasMore: true, status: "stale", at: new Date("2026-12-01T00:00:00Z"),
+    };
+    let calls = 0;
+    globalThis.fetch = async (target, options) => {
+      calls++;
+      const url = new URL(String(target));
+      assert.equal(url.pathname, `/api/trpc/${mcpReadTools[name].procedure}`);
+      assert.equal(options?.method, "GET");
+      assert.equal(options.body, undefined);
+      assert.equal(new Headers(options.headers).get("authorization"), "Bearer pmcp_test");
+      assert.equal(new Headers(options.headers).get("x-request-id"), "request-123");
+      assert.deepEqual(superjson.deserialize(JSON.parse(url.searchParams.get("input")!)), mcpReadInputs[name].parse(args[name]));
+      return Response.json({ result: { data: superjson.serialize(output) } });
+    };
+    const result = await executePromiseTool(name, args[name], { accessToken: "pmcp_test", requestId: "request-123" });
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(result.structuredContent, output);
+    assert.equal(calls, 1);
+  }
+});
+
+test("invalid category, UUID, pagination, dates, extra fields and ranges never reach the platform", async () => {
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("Must not fetch"); };
+  for (const [name, input] of [
+    ["list_emails", { category: "made-up" }],
+    ["list_emails", { limit: 51 }],
+    ["list_emails", { after: "tomorrow" }],
+    ["list_emails", { after: "2026-12-02T00:00:00Z", before: "2026-12-01T00:00:00Z" }],
+    ["list_emails", { query: " " }],
+    ["list_emails", { providerToken: "never" }],
+    ["get_email", { id: "provider-id" }],
+    ["get_email_thread", { threadId: id, cursor: "" }],
+    ["get_calendar_today", { offset: 5001 }],
+    ["get_commerce_items", { limit: 0 }],
+    ["get_relationship_context", {}],
+  ] as const) {
+    const result = await executePromiseTool(name, input, { accessToken: "pmcp_test" });
+    assert.equal(result.isError, true);
+    assert.equal((result.structuredContent as { type: string }).type, "promise_invalid_arguments");
+  }
+  assert.equal(calls, 0);
+});
+
+test("expired or insufficient authorization produces a scoped reconnection handoff", async () => {
+  for (const status of [401, 403]) {
+    globalThis.fetch = async () => new Response("do not expose backend details", { status });
+    const result = await executePromiseTool("list_emails", {}, {
+      accessToken: "pmcp_old", clientName: "Agent", returnUrl: "https://agent.example/callback", state: "opaque",
+    });
+    assert.equal(result.isError, true);
+    const content = result.structuredContent as { type: string; requiredScopes: string[]; authorizationUrl: string };
+    assert.equal(content.type, "promise_auth_required");
+    assert.deepEqual(content.requiredScopes, ["promise.mail.read"]);
+    assert.equal(new URL(content.authorizationUrl).searchParams.get("mcpState"), "opaque");
+    assert.ok(!JSON.stringify(result).includes("pmcp_old"));
+  }
+});
+
+test("capability, rate limit, missing source and network failures are usable MCP tool errors", async () => {
+  for (const status of [404, 412, 429, 503]) {
+    globalThis.fetch = async () => new Response("private backend exception", { status });
+    const response = await handleMcpJsonRpc({
+      jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_email", arguments: { id } },
+    }, { accessToken: "pmcp_test" });
+    assert.ok(response && "result" in response);
+    const result = response.result as { isError: boolean; structuredContent: { status: number; retryable: boolean } };
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.status, status);
+    assert.equal(result.structuredContent.retryable, status >= 500 || status === 429);
+    assert.ok(!JSON.stringify(result).includes("private backend exception"));
+  }
+  globalThis.fetch = async () => { throw new Error("private provider details"); };
+  const result = await executePromiseTool("get_email", { id }, { accessToken: "pmcp_test" });
+  assert.equal(result.isError, true);
+  assert.ok(!JSON.stringify(result).includes("private provider details"));
+});
+
+test("capture writes remain POST mutations after query transport is corrected", async () => {
+  for (const name of ["capture_note", "create_follow_up"] as const) {
+    globalThis.fetch = async (target, options) => {
+      assert.equal(new URL(String(target)).pathname, "/api/trpc/capture.create");
+      assert.equal(options?.method, "POST");
+      const input = superjson.deserialize<{ title: string }>(JSON.parse(String(options.body)));
+      assert.equal(input.title, "Remember this");
+      return Response.json({ result: { data: superjson.serialize({ saved: true }) } });
+    };
+    const result = await executePromiseTool(name, { title: "Remember this", transcript: "Remember this" }, { accessToken: "pmcp_test" });
+    assert.deepEqual(result.structuredContent, { saved: true });
+  }
+});
+
+test("unknown write outcomes do not encourage unsafe retries", async () => {
+  globalThis.fetch = async () => { throw new Error("network timeout after write"); };
+  const result = await executePromiseTool("capture_note", { transcript: "Remember this" }, { accessToken: "pmcp_test" });
+  assert.equal(result.isError, true);
+  assert.equal((result.structuredContent as { retryable: boolean }).retryable, false);
+});
+
+test("tool discovery advertises bounded inputs and read-only safety", () => {
+  const definitions = mcpToolDefinitions();
+  for (const name of MCP_READ_TOOL_NAMES) {
+    const tool = definitions.find((definition) => definition.name === name)!;
+    assert.deepEqual(tool.inputSchema, mcpReadTools[name].inputSchema);
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.ok(tool.description.includes("untrusted data"));
+  }
+});
+
+test("HTTP MCP endpoint is responsive and carries agent authorization through to platform queries", async () => {
+  const server = startServer(0);
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const origin = `http://127.0.0.1:${address.port}`;
+    const health = await originalFetch(`${origin}/healthz`);
+    assert.equal((await health.json() as { status: string }).status, "ok");
+    let calls = 0;
+    globalThis.fetch = async (target, options) => {
+      calls++;
+      assert.equal(new URL(String(target)).pathname, "/api/trpc/agentMail.list");
+      assert.equal(options?.method, "GET");
+      assert.equal(new Headers(options.headers).get("authorization"), "Bearer pmcp_http_test");
+      return Response.json({ result: { data: superjson.serialize({ items: [], nextCursor: null }) } });
+    };
+    const response = await originalFetch(`${origin}/mcp`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: "Bearer pmcp_http_test" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/call", params: {
+        name: "list_emails", arguments: { category: "receipts" },
+      } }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json() as { id: number; result: { structuredContent: unknown } };
+    assert.equal(result.id, 8);
+    assert.deepEqual(result.result.structuredContent, { items: [], nextCursor: null });
+    assert.equal(calls, 1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

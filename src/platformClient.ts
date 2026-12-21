@@ -7,6 +7,12 @@ export type PlatformClientOptions = {
   requestId?: string;
 };
 
+export class PromisePlatformError extends Error {
+  constructor(readonly status: number, readonly code?: string) {
+    super(`Promise platform call failed: ${status}`);
+  }
+}
+
 export class PromisePlatformClient {
   private readonly accessToken: string;
   private readonly requestId: string | undefined;
@@ -19,27 +25,32 @@ export class PromisePlatformClient {
   async call<Output>(
     procedure: string,
     input: Record<string, unknown>,
+    kind: "query" | "mutation" = "query",
   ): Promise<Output> {
-    const response = await fetch(`${PROMISE_PLATFORM_API_URL}/api/trpc/${encodeURIComponent(procedure)}`, {
-      method: "POST",
+    const url = new URL(`/api/trpc/${encodeURIComponent(procedure)}`, PROMISE_PLATFORM_API_URL);
+    const serializedInput = JSON.stringify(superjson.serialize(input));
+    if (kind === "query") url.searchParams.set("input", serializedInput);
+    const response = await fetch(url, {
+      method: kind === "query" ? "GET" : "POST",
       headers: {
         "authorization": `Bearer ${this.accessToken}`,
         "content-type": "application/json",
         ...(this.requestId ? { "x-request-id": this.requestId } : {}),
       },
-      body: JSON.stringify(superjson.serialize(input)),
+      ...(kind === "mutation" ? { body: serializedInput } : {}),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!response.ok) {
-      throw new Error(`Promise platform call failed: ${response.status}`);
+      throw new PromisePlatformError(response.status);
     }
 
     const envelope = await response.json() as {
       result?: { data?: unknown };
-      error?: { message?: string };
+      error?: { json?: { data?: { code?: string } } };
     };
     if (envelope.error) {
-      throw new Error(envelope.error.message ?? "Promise platform call failed");
+      throw new PromisePlatformError(502, envelope.error.json?.data?.code);
     }
     if (!envelope.result || !("data" in envelope.result)) {
       throw new Error("Promise platform call returned an invalid response");

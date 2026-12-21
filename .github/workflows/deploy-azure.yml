@@ -49,12 +49,13 @@ jobs:
           set -euo pipefail
           npm ci --no-audit --no-fund
           npm run build
+          npm test
           npm run --silent smoke >/tmp/promise-mcp-smoke.json
           node --input-type=module <<'NODE'
           import fs from "node:fs";
           const smoke = JSON.parse(fs.readFileSync("/tmp/promise-mcp-smoke.json", "utf8"));
           const tools = smoke.tools?.result?.tools ?? [];
-          if (tools.length !== 11) throw new Error(`Expected 11 MCP tools, found ${tools.length}`);
+          if (tools.length !== 18) throw new Error(`Expected 18 MCP tools, found ${tools.length}`);
           if (smoke.authRequired?.result?.structuredContent?.type !== "promise_auth_required") {
             throw new Error("Protected tool did not return promise_auth_required without auth");
           }
@@ -176,7 +177,7 @@ jobs:
           tools="$(curl -fsS "${url}/mcp" \
             -H 'content-type: application/json' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')"
-          node --input-type=module -e 'const body=JSON.parse(process.argv[1]); if (body.result.tools.length !== 11) throw new Error("Expected 11 tools");' "${tools}"
+          node --input-type=module -e 'const body=JSON.parse(process.argv[1]); if (body.result.tools.length !== 18) throw new Error("Expected 18 tools");' "${tools}"
           {
             echo "## Promise MCP deployed"
             echo "- Revision: \`${IMAGE_TAG}\`"

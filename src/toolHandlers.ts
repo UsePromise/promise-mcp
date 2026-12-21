@@ -7,8 +7,9 @@ import {
   type PromiseMcpScope,
   signupUrl,
 } from "./config.js";
-import { PromisePlatformClient } from "./platformClient.js";
+import { PromisePlatformClient, PromisePlatformError } from "./platformClient.js";
 import { type PromiseMcpTool, promiseTools, type ToolName, unauthenticatedToolResult } from "./toolCatalog.js";
+import { MCP_READ_TOOL_NAMES, mcpReadInputs, mcpReadTools, type McpReadToolName } from "./platform/mcp-contract.js";
 
 export type ToolExecutionContext = {
   accessToken?: string;
@@ -82,6 +83,7 @@ const draftFollowUpSchema = z.object({
 }).strict();
 
 export const toolInputSchemas: Record<ToolName, Record<string, unknown>> = {
+  ...Object.fromEntries(MCP_READ_TOOL_NAMES.map((name) => [name, mcpReadTools[name].inputSchema])) as unknown as Record<McpReadToolName, Record<string, unknown>>,
   connect_promise: objectSchema({
     clientName: { type: "string", description: "Name of the agent or MCP client requesting access." },
     returnUrl: { type: "string", description: "HTTPS URL the user can return to after Promise authorization." },
@@ -139,6 +141,54 @@ export async function executePromiseTool(
   args: unknown,
   context: ToolExecutionContext,
 ): Promise<ToolResult> {
+  try {
+    return await executeTool(name, args, context);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return toolError({
+        type: "promise_invalid_arguments", tool: name,
+        issues: error.issues.map(({ path, message }) => ({ path, message })),
+      });
+    }
+    if (error instanceof PromisePlatformError) {
+      const tool = toolByName(name)!;
+      if (error.status === 401 || error.status === 403) {
+        return {
+          ...toolSuccess({
+            ...unauthenticatedToolResult(tool, {
+              ...(context.clientName ? { clientName: context.clientName } : {}),
+              ...(context.returnUrl ? { returnUrl: context.returnUrl } : {}),
+              ...(context.state ? { state: context.state } : {}),
+            }),
+            reason: error.status === 403 ? "required_access_not_granted" : "authorization_expired",
+          }),
+          isError: true,
+        };
+      }
+      return toolError({
+        type: "promise_platform_error", tool: name, status: error.status,
+        message: error.status === 404 ? "This stored item is unavailable."
+          : error.status === 412 ? "This capability is not currently available in Promise."
+          : error.status === 429 ? "Promise is busy. Retry later."
+          : "Promise could not complete this request.",
+        retryable: tool.readOnly && (error.status === 429 || error.status >= 500),
+      });
+    }
+    return toolError({
+      type: "promise_request_failed", tool: name,
+      message: toolByName(name)?.readOnly
+        ? "Promise could not complete this request. Retry later."
+        : "Promise could not confirm this write. Check Promise before retrying.",
+      retryable: toolByName(name)?.readOnly ?? false,
+    });
+  }
+}
+
+async function executeTool(
+  name: ToolName,
+  args: unknown,
+  context: ToolExecutionContext,
+): Promise<ToolResult> {
   const tool = toolByName(name);
   if (!tool) return toolError({ type: "promise_tool_not_found", tool: name });
 
@@ -167,6 +217,11 @@ export async function executePromiseTool(
   const client = new PromisePlatformClient(context.requestId
     ? { ...clientOptions, requestId: context.requestId }
     : clientOptions);
+
+  if (isReadTool(name)) {
+    const input = mcpReadInputs[name].parse(args ?? {});
+    return toolSuccess(await client.call(mcpReadTools[name].procedure, input));
+  }
 
   switch (name) {
     case "get_today": {
@@ -229,7 +284,7 @@ export async function executePromiseTool(
         personName: input.personName ?? null,
         contactId: input.contactId ?? null,
         dueAt: input.dueAt ?? null,
-      }));
+      }, "mutation"));
     }
     case "create_follow_up": {
       const input = createFollowUpSchema.parse(args);
@@ -241,7 +296,7 @@ export async function executePromiseTool(
         personName: input.personName ?? null,
         contactId: input.contactId ?? null,
         dueAt: input.dueAt ?? null,
-      }));
+      }, "mutation"));
     }
     case "mark_resolved": {
       const input = idSchema.parse(args);
@@ -262,6 +317,10 @@ export async function executePromiseTool(
       });
     }
   }
+}
+
+function isReadTool(name: ToolName): name is McpReadToolName {
+  return (MCP_READ_TOOL_NAMES as readonly string[]).includes(name);
 }
 
 export function mcpToolDefinitions() {

@@ -6,6 +6,8 @@
   "description": "Promise MCP server over the Promise platform API",
   "scripts": {
     "build": "tsc --noEmit",
+    "test": "node --import tsx --test src/*.test.ts",
+    "contract:sync": "node scripts/sync-platform-contract.mjs",
     "start": "node --import tsx src/server.ts",
     "smoke": "node --import tsx src/smoke.ts",
     "tools": "node --import tsx src/index.ts"

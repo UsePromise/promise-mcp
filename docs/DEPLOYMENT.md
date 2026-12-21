@@ -21,6 +21,7 @@ Endpoints:
 ```bash
 npm install
 npm run build
+npm test
 npm run smoke
 npm run start
 ```
@@ -103,3 +104,30 @@ Before public directory submission, deploy the matching platform release that
 adds `/mcp/authorize` grant issuance and `pmcp_` token verification. The token is
 opaque to the MCP server; the platform stores only a SHA-256 hash, expiry,
 scopes, and authorization audit metadata.
+
+## Stored-data read tools rollout
+
+Deploy the matching platform API/shared-contract and product-web consent changes
+before this MCP release. The API adds `agentMail.categories`, `agentMail.list`,
+`agentMail.get`, and `agentMail.thread`; explicitly grants the calendar,
+commerce, and relationship read procedures; and enforces source availability on
+calendar/commerce evidence. Product web must understand and display all new
+scope labels before users authorize them.
+
+No schema migration, new service, queue, cache, or provider permission is needed:
+grant scopes remain in the existing JSON arrays. Existing tokens retain their
+original scopes. A 403 returns an explicit authorization handoff rather than
+attempting a broader backend API. `MAILBOX_READING_ENABLED` still gates mail.
+Calendar status/freshness and commerce evidence remain authoritative.
+
+Verify the vendored contract with
+`npm run contract:sync -- /path/to/platform --check`, run build/tests/smoke, and use a newly consented test grant to list
+categories, page through receipts, open an email/thread, and read the authorized
+context tools. Confirm that an old memory-only grant cannot read mail, calendar,
+or commerce. Do not treat tool discovery as proof that the platform is deployed
+or the mail capability is enabled.
+
+Rollback MCP first to hide the added tools; old API and grant behavior remains
+compatible. Rolling the platform back rejects new scopes/procedures rather than
+widening old grants. Registry metadata describes this release's source
+capabilities; publish it only after the coordinated runtime rollout.
