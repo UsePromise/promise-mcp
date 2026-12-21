@@ -115,7 +115,7 @@ export const mcpReadTools = {
   },
   get_calendar_today: {
     title: "Get calendar preparation context",
-    description: "Read Promise's existing selected-calendar meeting preparation context: upcoming meetings in the next 24 hours with relevant promises, and recently ended meetings. Not a complete calendar/event list. Preserve status/freshness and pagination. Does not connect calendars, refresh providers or change events.",
+    description: "Read Promise's existing selected-calendar context: ongoing/upcoming meetings in the next 24 hours and recently ended meetings, with relevant promises when available. Not a complete provider calendar history. Preserve status/freshness and pagination. Does not connect calendars, refresh providers or change events.",
     procedure: "calendar.today",
     scopes: ["promise.calendar.read", "promise.memory.read", "promise.evidence.read"],
     inputSchema: object(offsetPage),
