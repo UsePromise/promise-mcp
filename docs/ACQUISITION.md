@@ -9,7 +9,7 @@ return a structured onboarding result instead of a generic failure:
 {
   "type": "promise_auth_required",
   "title": "Connect Promise",
-  "message": "Promise can answer this after the user connects Gmail or Outlook and authorizes agent access.",
+  "message": "Promise can answer this after the user connects Promise and explicitly authorizes the required access.",
   "signupUrl": "https://app.usepromise.ai/start?source=mcp&intent=today&mcpClient=Claude&mcpReturnUrl=https%3A%2F%2Fclaude.ai%2Fcallback&mcpState=opaque-state&mcpScopes=promise.memory.read+promise.evidence.read&callbackUrl=%2Fmcp%2Fauthorize%3Fsource%3Dmcp%26intent%3Dtoday%26mcpClient%3DClaude%26mcpReturnUrl%3Dhttps%253A%252F%252Fclaude.ai%252Fcallback%26mcpState%3Dopaque-state%26mcpScopes%3Dpromise.memory.read%2Bpromise.evidence.read",
   "authorizationUrl": "https://app.usepromise.ai/start?source=mcp&intent=today&mcpClient=Claude&mcpReturnUrl=https%3A%2F%2Fclaude.ai%2Fcallback&mcpState=opaque-state&mcpScopes=promise.memory.read+promise.evidence.read&callbackUrl=%2Fmcp%2Fauthorize%3Fsource%3Dmcp%26intent%3Dtoday%26mcpClient%3DClaude%26mcpReturnUrl%3Dhttps%253A%252F%252Fclaude.ai%252Fcallback%26mcpState%3Dopaque-state%26mcpScopes%3Dpromise.memory.read%2Bpromise.evidence.read",
   "docsUrl": "https://www.usepromise.ai/mcp",

@@ -1,3 +1,5 @@
+import { MCP_ALLOWED_SCOPES, MCP_DEFAULT_SCOPES } from "./platform/mcp-contract.js";
+
 export const PROMISE_SITE_URL =
   process.env.PROMISE_SITE_URL ?? "https://www.usepromise.ai";
 
@@ -7,13 +9,8 @@ export const PROMISE_APP_URL =
 export const PROMISE_PLATFORM_API_URL =
   process.env.PROMISE_PLATFORM_API_URL ?? "https://api.usepromise.ai";
 
-export const promiseMcpScopes = [
-  "promise.memory.read",
-  "promise.evidence.read",
-  "promise.capture.write",
-  "promise.followup.write",
-  "promise.draft.write",
-] as const;
+export const promiseMcpScopes = MCP_ALLOWED_SCOPES;
+export const promiseDefaultScopes = MCP_DEFAULT_SCOPES;
 
 export type PromiseMcpScope = typeof promiseMcpScopes[number];
 
@@ -44,7 +41,7 @@ export function signupUrl(sourceOrOptions: string | PromiseConnectUrlOptions, in
   if (options.clientName) url.searchParams.set("mcpClient", options.clientName);
   if (options.returnUrl) url.searchParams.set("mcpReturnUrl", options.returnUrl);
   if (options.state) url.searchParams.set("mcpState", options.state);
-  const scopes = options.scopes?.length ? options.scopes : promiseMcpScopes;
+  const scopes = options.scopes?.length ? options.scopes : promiseDefaultScopes;
   url.searchParams.set("mcpScopes", scopes.join(" "));
   url.searchParams.set("callbackUrl", mcpAuthorizePath(options));
   return url.toString();
@@ -57,7 +54,7 @@ export function mcpAuthorizePath(options: PromiseConnectUrlOptions = {}): string
   if (options.clientName) url.searchParams.set("mcpClient", options.clientName);
   if (options.returnUrl) url.searchParams.set("mcpReturnUrl", options.returnUrl);
   if (options.state) url.searchParams.set("mcpState", options.state);
-  const scopes = options.scopes?.length ? options.scopes : promiseMcpScopes;
+  const scopes = options.scopes?.length ? options.scopes : promiseDefaultScopes;
   url.searchParams.set("mcpScopes", scopes.join(" "));
   return `${url.pathname}${url.search}`;
 }

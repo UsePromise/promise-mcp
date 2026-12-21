@@ -1,0 +1,137 @@
+import { z } from "zod";
+import { MAIL_VIEW_SCOPES } from "./mail-views.js";
+
+export const MCP_DEFAULT_SCOPES = [
+  "promise.memory.read",
+  "promise.evidence.read",
+  "promise.capture.write",
+  "promise.followup.write",
+  "promise.draft.write",
+] as const;
+
+export const MCP_ALLOWED_SCOPES = [
+  ...MCP_DEFAULT_SCOPES,
+  "promise.mail.read",
+  "promise.calendar.read",
+  "promise.commerce.read",
+] as const;
+export type McpScope = typeof MCP_ALLOWED_SCOPES[number];
+
+export const MCP_READ_TOOL_NAMES = [
+  "list_email_categories",
+  "list_emails",
+  "get_email",
+  "get_email_thread",
+  "get_calendar_today",
+  "get_commerce_items",
+  "get_relationship_context",
+] as const;
+export type McpReadToolName = typeof MCP_READ_TOOL_NAMES[number];
+
+const uuid = z.string().uuid();
+const limit = z.number().int().min(1).max(50).default(20);
+const cursor = z.string().min(1).max(512).optional();
+const time = z.string().datetime({ offset: true });
+export const mcpReadInputs = {
+  list_email_categories: z.object({}).strict(),
+  list_emails: z.object({
+    category: z.enum(MAIL_VIEW_SCOPES).default("all"),
+    query: z.string().trim().min(1).max(160).optional(),
+    from: z.string().trim().min(1).max(254).optional(),
+    after: time.optional(),
+    before: time.optional(),
+    hasAttachments: z.boolean().optional(),
+    limit,
+    cursor,
+  }).strict().refine((input) => !input.after || !input.before ||
+    Date.parse(input.after) < Date.parse(input.before), "after must be earlier than before"),
+  get_email: z.object({ id: uuid }).strict(),
+  get_email_thread: z.object({ threadId: uuid, limit: limit.default(5), cursor }).strict(),
+  get_calendar_today: z.object({
+    limit, offset: z.number().int().min(0).max(5000).default(0),
+  }).strict(),
+  get_commerce_items: z.object({
+    limit, offset: z.number().int().min(0).max(5000).default(0),
+  }).strict(),
+  get_relationship_context: z.object({ contactId: uuid }).strict(),
+};
+
+const page = {
+  limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+  cursor: { type: "string", minLength: 1, maxLength: 512, description: "Opaque nextCursor from the preceding page. Keep the same filters." },
+};
+const offsetPage = {
+  limit: page.limit,
+  offset: { type: "integer", minimum: 0, maximum: 5000, default: 0 },
+};
+const uuidProperty = { type: "string", format: "uuid" };
+function object(properties: Record<string, unknown>, required: string[] = []) {
+  return { type: "object", properties, required, additionalProperties: false };
+}
+type ReadTool = {
+  title: string;
+  description: string;
+  procedure: string;
+  scopes: readonly McpScope[];
+  inputSchema: Record<string, unknown>;
+};
+
+export const mcpReadTools = {
+  list_email_categories: {
+    title: "List email categories",
+    description: "Discover Promise's canonical email category IDs and descriptions before listing mail. Reports whether stored-mail reading is enabled.",
+    procedure: "agentMail.categories",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({}),
+  },
+  list_emails: {
+    title: "List or search stored emails",
+    description: "List incoming stored Gmail/Outlook emails by Promise category, newest first. Optional query searches the stored full-text index; it is not live provider search or an exhaustive mailbox search. Returns bounded previews, message/thread IDs and nextCursor. Pass an ID to get_email or get_email_thread for content.",
+    procedure: "agentMail.list",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({
+      category: { type: "string", enum: [...MAIL_VIEW_SCOPES], default: "all" },
+      query: { type: "string", minLength: 1, maxLength: 160 },
+      from: { type: "string", minLength: 1, maxLength: 254, description: "Literal sender name or email substring." },
+      after: { type: "string", format: "date-time", description: "Inclusive UTC instant (ISO 8601 with offset)." },
+      before: { type: "string", format: "date-time", description: "Exclusive UTC instant (ISO 8601 with offset)." },
+      hasAttachments: { type: "boolean" },
+      ...page,
+    }),
+  },
+  get_email: {
+    title: "Get stored email",
+    description: "Read a stored email by Promise message UUID without marking it read. Returns bounded plain text, truncation status and source coordinates; no HTML, attachments, provider tokens or live provider fetches.",
+    procedure: "agentMail.get",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({ id: uuidProperty }, ["id"]),
+  },
+  get_email_thread: {
+    title: "Get stored email thread",
+    description: "Read a page of a stored conversation, newest first, including sent replies. Does not mark messages read. Use nextCursor for older messages; each body is bounded and may be truncated.",
+    procedure: "agentMail.thread",
+    scopes: ["promise.mail.read"],
+    inputSchema: object({ threadId: uuidProperty, ...page, limit: { ...page.limit, default: 5 } }, ["threadId"]),
+  },
+  get_calendar_today: {
+    title: "Get calendar preparation context",
+    description: "Read Promise's existing selected-calendar context: ongoing/upcoming meetings in the next 24 hours and recently ended meetings, with relevant promises when available. Not a complete provider calendar history. Preserve status/freshness and pagination. Does not connect calendars, refresh providers or change events.",
+    procedure: "calendar.today",
+    scopes: ["promise.calendar.read", "promise.memory.read", "promise.evidence.read"],
+    inputSchema: object(offsetPage),
+  },
+  get_commerce_items: {
+    title: "Get timely commerce items",
+    description: "Read source-backed, timely invoice/payment reminders and confirmed bookings from Promise. This is not a full purchase ledger. Preserve source evidence, uncertainty and pagination; never pay, book or cancel.",
+    procedure: "commerce.getTimelyItems",
+    scopes: ["promise.commerce.read"],
+    inputSchema: object(offsetPage),
+  },
+  get_relationship_context: {
+    title: "Get relationship context",
+    description: "Read Promise's existing relationship brief, remembered facts, open promises and source evidence for a contact UUID from get_person_context. Preserve confidence and distinguish stored facts from suggestions.",
+    procedure: "people.getMemory",
+    scopes: ["promise.memory.read", "promise.evidence.read"],
+    inputSchema: object({ contactId: uuidProperty }, ["contactId"]),
+  },
+} as const satisfies Record<McpReadToolName, ReadTool>;

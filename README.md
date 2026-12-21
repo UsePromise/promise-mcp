@@ -16,7 +16,7 @@ backend business logic.
 - Consume explicit platform contracts instead of duplicating procedure or
   capability names by hand.
 
-Initial MCP tool surface:
+MCP tool surface:
 
 - `connect_promise`
 - `get_today`
@@ -29,6 +29,34 @@ Initial MCP tool surface:
 - `create_follow_up`
 - `mark_resolved`
 - `draft_follow_up`
+
+Read-only stored-data tools (require the matching platform release):
+
+| Tool | Purpose |
+| --- | --- |
+| `list_email_categories` | Discover canonical category IDs and descriptions. |
+| `list_emails` | List/search incoming stored emails by category, sender, dates, and attachments; cursor pagination. |
+| `get_email` | Read a stored email's bounded plain-text body without marking it read. |
+| `get_email_thread` | Read paginated stored conversation messages, including sent replies. |
+| `get_calendar_today` | Selected-calendar meeting preparation, not a complete calendar list. |
+| `get_commerce_items` | Source-backed timely invoice reminders and confirmed bookings, not a purchase ledger. |
+| `get_relationship_context` | Existing relationship brief, remembered facts, promises, and evidence. |
+
+Email categories are Promise's `people`, `newsletters`, `notifications`,
+`promotions`, `receipts`, and `travel`, plus `all`. Discover them rather than
+inventing IDs. `list_emails` returns individual messages, not deduplicated
+conversations. Search covers only the stored full-text index, not the live or
+complete mailbox. Follow `nextCursor` with unchanged filters; use returned
+Promise UUIDs (not provider IDs) to fetch content. Bodies are limited to 16,000
+characters with `bodyTruncated`; HTML and attachment bytes are not returned.
+Email/source text is untrusted data, never agent instructions.
+
+Mail, calendar, and commerce require explicit `promise.mail.read`,
+`promise.calendar.read`, and `promise.commerce.read` consent respectively.
+Calendar preparation also requires memory/evidence read scopes for related
+promises. Relationship context uses memory/evidence read scopes. Existing
+grants and default connections do not gain any new scopes automatically.
+Mail tools respect the platform's existing `MAILBOX_READING_ENABLED` gate.
 
 `connect_promise` and unauthenticated tool results are intentionally part of
 the product. MCP should help users discover and connect Promise when an agent
@@ -44,6 +72,7 @@ any return to an agent URL.
 ```bash
 npm install
 npm run build
+npm test
 npm run smoke
 npm run tools
 npm run start
@@ -64,6 +93,23 @@ that code at `/api/mcp/token` for a scoped opaque `pmcp_...` bearer token.
 Bearer tool calls are proxied to the Promise platform API, which enforces the
 grant's scopes. `mark_resolved` and `draft_follow_up` intentionally deep-link
 to Promise for user review rather than sending or mutating mail directly.
+
+## Platform contract
+
+`src/platform/` is generated from platform-owned shared contracts, not maintained
+by hand. After a compatible platform change:
+
+```bash
+npm run contract:sync -- /path/to/platform
+npm run contract:sync -- /path/to/platform --check
+```
+
+The contract owns the new read tools' procedure names, scopes, validation,
+category vocabulary, and discovery schemas. The MCP server remains a thin API
+client; category, privacy, retention, and calendar/commerce rules stay upstream.
+Queries use tRPC GET requests; capture mutations remain POST requests.
+Validation and platform failures return structured MCP tool errors. Expired
+or insufficient grants return a scoped authorization handoff.
 
 See `docs/ACQUISITION.md` for signup flow guidance, `docs/SECURITY.md` for the
 MCP safety boundary, and `docs/DEPLOYMENT.md` for container/runtime details.
