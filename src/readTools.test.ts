@@ -24,6 +24,35 @@ const args = {
   preview_mail_organization: { connectionId: id, limit: 5 },
 };
 
+test("organization discovery and direct calls are fenced per grant and fail closed", async () => {
+  const list = async (accessToken?: string) => {
+    const reply = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, accessToken ? { accessToken } : {});
+    assert.ok(reply && "result" in reply);
+    return (reply.result as { tools: { name: string }[] }).tools.map(({ name }) => name);
+  };
+  let probes = 0;
+  globalThis.fetch = async (url, options) => {
+    probes++;
+    assert.equal(new URL(String(url)).pathname, "/api/trpc/mailOrganization.capability");
+    const token = new Headers(options?.headers).get("authorization");
+    if (token === "Bearer unavailable") return new Response(null, { status: 503 });
+    return Response.json({ result: { data: superjson.serialize({ available: token === "Bearer pilot" }) } });
+  };
+  const ordinary = await list();
+  assert.equal(ordinary.length, 18);
+  assert.equal(probes, 0);
+  const pilot = await list("pilot");
+  assert.equal(pilot.length, 20);
+  assert.deepEqual(pilot.filter((name) => !ordinary.includes(name)), ["get_mail_organization", "preview_mail_organization"]);
+  assert.deepEqual(await list("other"), ordinary);
+  assert.deepEqual(await list("unavailable"), ordinary);
+  const reply = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 2, method: "tools/call",
+    params: { name: "get_mail_organization" } }, { accessToken: "other" });
+  assert.ok(reply && "result" in reply);
+  assert.equal((reply.result as { structuredContent: { type: string } }).structuredContent.type, "promise_tool_not_found");
+  assert.equal(probes, 4);
+});
+
 test("new tools request only their explicit scopes and never query without authorization", async () => {
   globalThis.fetch = async () => { throw new Error("Must not fetch"); };
   for (const name of MCP_READ_TOOL_NAMES) {
