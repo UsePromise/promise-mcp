@@ -46,7 +46,11 @@ Read-only stored-data tools (require the matching platform release):
 
 Email categories are Promise's `people`, `newsletters`, `notifications`,
 `promotions`, `receipts`, and `travel`, plus `all`. Discover them rather than
-inventing IDs. Use `subjectFilters` from `list_email_categories` to narrow
+inventing IDs. Prefer `evidenceFilters` from `list_email_categories`, e.g.
+`{"category":"receipts","evidenceFilter":"payments"}`. These use indexed
+subject and authored body evidence, not verified states. Older unprocessed
+messages can be missing. Use one filter at a time. For subject-only searches
+use `subjectFilters` from `list_email_categories` to narrow
 `list_emails`, e.g. `{"category":"receipts","subjectFilter":"deliveries"}`.
 These filters match English and Norwegian wording in the first 500 subject
 characters, not body text or verified transaction states. They do not change

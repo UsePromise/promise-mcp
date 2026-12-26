@@ -14,7 +14,7 @@ afterEach(() => { globalThis.fetch = originalFetch; });
 const id = "11111111-1111-4111-8111-111111111111";
 const args = {
   list_email_categories: {},
-  list_emails: { category: "receipts", subjectFilter: "orders", query: " invoice ", limit: 2, from: "store@example.test", includeEvidence: true },
+  list_emails: { category: "receipts", evidenceFilter: "payments", query: " invoice ", limit: 2, from: "store@example.test", includeEvidence: true },
   get_email: { id },
   get_email_thread: { threadId: id },
   get_calendar_today: { limit: 3, offset: 3 },
@@ -23,6 +23,18 @@ const args = {
   get_mail_organization: {},
   preview_mail_organization: { connectionId: id, limit: 5 },
 };
+
+test("evidence filters can overlap without widening subject-only categories", () => {
+  for (const evidenceFilter of ["invoices", "giveaways"]) {
+    assert.ok(mcpReadInputs.list_emails.safeParse({ category: "notifications", evidenceFilter }).success);
+    assert.ok(!mcpReadInputs.list_emails.safeParse({ category: "people", evidenceFilter }).success);
+  }
+  for (const category of ["newsletters", "promotions"]) {
+    assert.ok(mcpReadInputs.list_emails.safeParse({ category, evidenceFilter: "discounts" }).success);
+  }
+  assert.ok(!mcpReadInputs.list_emails.safeParse({ category: "newsletters", subjectFilter: "discounts" }).success);
+  assert.ok(!mcpReadInputs.list_emails.safeParse({ category: "receipts", evidenceFilter: "discounts" }).success);
+});
 
 test("organization discovery and direct calls are fenced per grant and fail closed", async () => {
   const list = async (accessToken?: string) => {
@@ -100,6 +112,8 @@ test("invalid category, UUID, pagination, dates, extra fields and ranges never r
   for (const [name, input] of [
     ["list_emails", { category: "made-up" }],
     ["list_emails", { category: "receipts", subjectFilter: "jobs" }],
+    ["list_emails", { category: "receipts", evidenceFilter: "jobs" }],
+    ["list_emails", { category: "receipts", evidenceFilter: "payments", subjectFilter: "orders" }],
     ["list_emails", { category: "promotions", subjectFilter: "unknown" }],
     ["list_emails", { limit: 51 }],
     ["list_emails", { includeEvidence: "true" }],
