@@ -26,6 +26,7 @@ const args = {
 
 test("evidence filters can overlap without widening subject-only categories", () => {
   for (const evidenceFilter of ["invoices", "giveaways"]) {
+    assert.equal(mcpReadInputs.list_emails.parse({ evidenceFilter }).category, "all");
     assert.ok(mcpReadInputs.list_emails.safeParse({ category: "notifications", evidenceFilter }).success);
     assert.ok(!mcpReadInputs.list_emails.safeParse({ category: "people", evidenceFilter }).success);
   }

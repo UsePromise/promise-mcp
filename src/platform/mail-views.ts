@@ -38,16 +38,44 @@ export const MAIL_EVIDENCE_FILTERS = {
   launches: { category: "promotions", label: "New releases & collections" },
   giveaways: { category: "promotions", label: "Draws & giveaways" },
   invitations: { category: "promotions", label: "Events & tickets" },
+  tax: { category: "receipts", label: "Tax documents" },
+  statements: { category: "receipts", label: "Financial statements" },
+  creditNotes: { category: "receipts", label: "Credit notes" },
+  warranties: { category: "receipts", label: "Warranties" },
+  donations: { category: "receipts", label: "Donation records" },
+  paymentFailures: { category: "notifications", label: "Payment failures" },
+  social: { category: "notifications", label: "Social activity" },
+  developer: { category: "notifications", label: "Developer alerts" },
+  sharedFiles: { category: "notifications", label: "Document sharing" },
+  accountChanges: { category: "notifications", label: "Account changes" },
+  savedSearches: { category: "notifications", label: "Saved searches" },
+  editorial: { category: "newsletters", label: "Editorial & opinion" },
+  industry: { category: "newsletters", label: "Industry news" },
+  research: { category: "newsletters", label: "Research" },
+  creators: { category: "newsletters", label: "Creator publications" },
+  community: { category: "newsletters", label: "Community updates" },
+  property: { category: "promotions", label: "Property" },
+  auctions: { category: "promotions", label: "Auctions" },
+  fundraising: { category: "promotions", label: "Fundraising" },
+  recommendations: { category: "promotions", label: "Product recommendations" },
+  browsing: { category: "promotions", label: "Recently viewed" },
+  family: { category: "people", label: "Family" },
+  school: { category: "people", label: "School" },
+  professional: { category: "people", label: "Professional correspondence" },
+  introductions: { category: "people", label: "Introductions" },
+  support: { category: "people", label: "Support conversations" },
 } as const satisfies Record<string, { category: MailCategoryScope; label: string }>;
 export type MailEvidenceFilter = keyof typeof MAIL_EVIDENCE_FILTERS;
 export const MAIL_EVIDENCE_FILTER_IDS = Object.keys(MAIL_EVIDENCE_FILTERS) as [MailEvidenceFilter, ...MailEvidenceFilter[]];
 // A sale can appear in a newsletter, or a listing in a saved-search notification.
 const overlappingFilters: Partial<Record<MailViewScope, readonly MailEvidenceFilter[]>> = {
-  newsletters: ["discounts", "listings"],
-  promotions: ["publications", "rewards"],
-  notifications: ["listings", "rewards", "deliveries", "invoices", "giveaways"],
+  newsletters: ["discounts", "listings", "fundraising", "property", "auctions"],
+  promotions: ["publications", "rewards", "savedSearches"],
+  receipts: ["paymentFailures"],
+  notifications: ["listings", "rewards", "deliveries", "invoices", "giveaways", "statements", "tax", "support", "property", "auctions"],
 };
 export function mailEvidenceFilters(scope: MailViewScope) {
+  if (scope === "all") return [...MAIL_EVIDENCE_FILTER_IDS];
   return MAIL_EVIDENCE_FILTER_IDS.filter(id => MAIL_EVIDENCE_FILTERS[id].category === scope || overlappingFilters[scope]?.includes(id));
 }
 // Topics are additive filters, never correction targets or filing destinations.

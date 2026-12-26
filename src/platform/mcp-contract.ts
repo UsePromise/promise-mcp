@@ -118,7 +118,7 @@ export const mcpReadTools = {
     inputSchema: object({
       category: { type: "string", enum: [...MAIL_VIEW_SCOPES], default: "all" },
       evidenceFilter: { type: "string", enum: [...MAIL_EVIDENCE_FILTER_IDS],
-        description: "Match precomputed subject and authored body evidence. Choose a category and one of its evidenceFilters from list_email_categories. Not a verified state. Older unprocessed mail can be missing. Do not combine with subjectFilter." },
+        description: "Match indexed subject, authored text or structured markup. Use category all across folders or one of the category's evidenceFilters from list_email_categories. Not a verified state. Older unprocessed mail can be missing. Do not combine with subjectFilter." },
       subjectFilter: { type: "string", enum: [...MAIL_SUBJECT_FILTER_IDS],
         description: `Match subject wording, not verified state. Requires the corresponding category: ${MAIL_SUBJECT_FILTER_IDS.map(id => `${id} (${MAIL_SUBJECT_FILTERS[id].category})`).join(", ")}.` },
       query: { type: "string", minLength: 1, maxLength: 160 },
@@ -126,7 +126,7 @@ export const mcpReadTools = {
       after: { type: "string", format: "date-time", description: "Inclusive UTC instant (ISO 8601 with offset)." },
       before: { type: "string", format: "date-time", description: "Exclusive UTC instant (ISO 8601 with offset)." },
       hasAttachments: { type: "boolean" },
-      includeEvidence: { type: "boolean", description: "Review signals, supported categories/topics, historical action evidence, lifecycle (bill, order, subscription, reservation) and a conservative suggestion. States describe this message only, not current obligations or verified payment. At most 10 messages per page; follow nextCursor. Missing evidence is inconclusive. No bodies returned or classifications changed." },
+      includeEvidence: { type: "boolean", description: "Review per-message lifecycle, template evidence, suggestions and linkedLifecycle events for matching bill, order, subscription or reservation references. Latest reported state is historical, not verified payment or a current obligation. Up to 10 messages per page; follow nextCursor. Missing evidence is inconclusive. No bodies returned or classifications changed." },
       ...page,
     }),
   },
