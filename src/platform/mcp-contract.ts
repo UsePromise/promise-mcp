@@ -35,12 +35,35 @@ const uuid = z.string().uuid();
 const limit = z.number().int().min(1).max(50).default(20);
 const cursor = z.string().min(1).max(512).optional();
 const time = z.string().datetime({ offset: true });
+const filterList = z.array(z.enum(MAIL_EVIDENCE_FILTER_IDS)).min(1).max(8);
+const domainPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const domain = z.string().trim().toLowerCase().max(253).regex(domainPattern);
+export const MCP_MAIL_STATES = {
+  bill: ["outstanding", "overdue", "partial", "scheduled", "due-soon", "paid", "unknown"],
+  order: ["confirmed", "refunded", "return-requested", "delivery-attempted", "ready-for-pickup",
+    "collected", "delivered", "in-transit", "tracking-available", "completed", "unknown"],
+  reservation: ["confirmed", "cancelled", "deposit-paid", "pending", "changed", "unknown"],
+  subscription: ["cancelled", "expired", "renewed", "active", "trial-ending", "renewal-pending", "expiring", "unknown"],
+} as const;
+const statuses = ["conflicting", ...new Set(Object.values(MCP_MAIL_STATES).flat())] as const;
+const confidenceLevels = ["low", "medium", "high"] as const;
 export const mcpReadInputs = {
   list_email_categories: z.object({}).strict(),
   list_emails: z.object({
     category: z.enum(MAIL_VIEW_SCOPES).default("all"),
     subjectFilter: z.enum(MAIL_SUBJECT_FILTER_IDS).optional(),
     evidenceFilter: z.enum(MAIL_EVIDENCE_FILTER_IDS).optional(),
+    evidenceFilters: filterList.optional(),
+    evidenceMode: z.enum(["and", "or"]).optional(),
+    excludeEvidenceFilters: filterList.optional(),
+    merchant: domain.optional(),
+    organization: domain.optional(),
+    status: z.enum(statuses).optional(),
+    excludeSettled: z.boolean().optional(),
+    sortBy: z.enum(["receivedAt", "dueDate"]).optional(),
+    minConfidence: z.enum(confidenceLevels).optional(),
+    countsOnly: z.boolean().optional(),
+    explain: z.boolean().optional(),
     query: z.string().trim().min(1).max(160).optional(),
     from: z.string().trim().min(1).max(254).optional(),
     after: time.optional(),
@@ -49,8 +72,18 @@ export const mcpReadInputs = {
     includeEvidence: z.boolean().optional(),
     limit,
     cursor,
-  }).strict().refine(input => !input.evidenceFilter || (!input.subjectFilter && mailEvidenceFilters(input.category).includes(input.evidenceFilter)),
-    "Use one filter for the selected category").refine(input => !input.subjectFilter || MAIL_SUBJECT_FILTERS[input.subjectFilter].category === input.category,
+  }).strict().refine(input => {
+    const filters = [...(input.evidenceFilters ?? []), ...(input.excludeEvidenceFilters ?? [])];
+    if (input.evidenceFilter) filters.push(input.evidenceFilter);
+    const allowed = mailEvidenceFilters(input.category);
+    return !(input.evidenceFilter && input.evidenceFilters) && (!input.evidenceMode || input.evidenceFilters)
+      && !(input.subjectFilter && filters.length) && new Set(filters).size === filters.length
+      && filters.every(filter => allowed.includes(filter));
+  }, "Use distinct category evidence IDs, one positive filter form, and no subjectFilter with evidence filters")
+    .refine(input => !(input.merchant && input.organization), "Choose merchant or organization")
+    .refine(input => !input.countsOnly || !(input.cursor || input.explain || input.includeEvidence),
+      "Counts do not accept a cursor or per-message evidence")
+    .refine(input => !input.subjectFilter || MAIL_SUBJECT_FILTERS[input.subjectFilter].category === input.category,
     "Choose a subject filter for the selected category").refine((input) => !input.after || !input.before ||
     Date.parse(input.after) < Date.parse(input.before), "after must be earlier than before"),
   get_email: z.object({ id: uuid }).strict(),
@@ -75,6 +108,11 @@ const offsetPage = {
   offset: { type: "integer", minimum: 0, maximum: 5000, default: 0 },
 };
 const uuidProperty = { type: "string", format: "uuid" };
+const evidenceArray = {
+  type: "array", minItems: 1, maxItems: 8, uniqueItems: true,
+  items: { type: "string", enum: [...MAIL_EVIDENCE_FILTER_IDS] },
+};
+const domainProperty = { type: "string", maxLength: 253, description: "Exact indexed sender domain, e.g. shop.example. Use merchant or organization, not both." };
 function object(properties: Record<string, unknown>, required: string[] = []) {
   return { type: "object", properties, required, additionalProperties: false };
 }
@@ -112,13 +150,24 @@ export const mcpReadTools = {
   },
   list_emails: {
     title: "List or search stored emails",
-    description: "List incoming stored Gmail/Outlook emails by Promise category, newest first. Optional query searches the stored full-text index; it is not live provider search or an exhaustive mailbox search. Returns bounded previews, message/thread IDs and nextCursor. Pass an ID to get_email or get_email_thread for content.",
+    description: "List or count incoming stored Gmail/Outlook messages by Promise category, newest first by default. Indexed evidence and full-text search can miss unprocessed mail; this is not live or exhaustive. Returns bounded previews, message/thread IDs and nextCursor unless countsOnly. Use get_email or get_email_thread for content.",
     procedure: "agentMail.list",
     scopes: ["promise.mail.read"],
     inputSchema: object({
       category: { type: "string", enum: [...MAIL_VIEW_SCOPES], default: "all" },
       evidenceFilter: { type: "string", enum: [...MAIL_EVIDENCE_FILTER_IDS],
         description: "Match indexed subject, authored text or structured markup. Use category all across folders or one of the category's evidenceFilters from list_email_categories. Not a verified state. Older unprocessed mail can be missing. Do not combine with subjectFilter." },
+      evidenceFilters: { ...evidenceArray, description: "Category evidence IDs instead of evidenceFilter. Do not combine with subjectFilter." },
+      evidenceMode: { type: "string", enum: ["and", "or"], description: "With evidenceFilters only. Match all (and, default) or any (or)." },
+      excludeEvidenceFilters: { ...evidenceArray, description: "Exclude indexed messages matching any listed category evidence ID. No overlap with positives; no subjectFilter." },
+      merchant: domainProperty,
+      organization: domainProperty,
+      status: { type: "string", enum: [...statuses], description: "Latest reported lifecycle state of any indexed kind, not verified current status. Unknown requires explicit unknown evidence. Outstanding requires an explicit outstanding report." },
+      excludeSettled: { type: "boolean", description: "Omit bills last reported paid. Unknown, missing and conflicting reports are not proof of outstanding debt." },
+      sortBy: { type: "string", enum: ["receivedAt", "dueDate"], description: "Newest received first, or earliest indexed due date per message (YYYY-MM-DD) first with undated messages last. A reported date does not establish a current obligation." },
+      minConfidence: { type: "string", enum: [...confidenceLevels], description: "Minimum indexed message evidence strength (low < medium < high), not accuracy, probability or lifecycle certainty. Excludes unscored messages." },
+      countsOnly: { type: "boolean", description: "Total matching stored messages, not transactions. No messages, cursor, explain or includeEvidence. Limit ignored." },
+      explain: { type: "boolean", description: "Include matched indexed evidence IDs and includeEvidence details, up to 10 messages per page." },
       subjectFilter: { type: "string", enum: [...MAIL_SUBJECT_FILTER_IDS],
         description: `Match subject wording, not verified state. Requires the corresponding category: ${MAIL_SUBJECT_FILTER_IDS.map(id => `${id} (${MAIL_SUBJECT_FILTERS[id].category})`).join(", ")}.` },
       query: { type: "string", minLength: 1, maxLength: 160 },

@@ -37,6 +37,28 @@ test("evidence filters can overlap without widening subject-only categories", ()
   assert.ok(!mcpReadInputs.list_emails.safeParse({ category: "receipts", evidenceFilter: "discounts" }).success);
 });
 
+test("list_emails forwards combined search and counts under the existing mail scope", async () => {
+  const search = {
+    evidenceFilters: ["payments", "invoices"], evidenceMode: "or", excludeEvidenceFilters: ["orders"],
+    merchant: "STORE.test", status: "overdue", excludeSettled: true, minConfidence: "medium",
+  };
+  assert.deepEqual(mcpReadTools.list_emails.scopes, ["promise.mail.read"]);
+  for (const options of [{ countsOnly: true }, { explain: true, sortBy: "dueDate" }]) {
+    const result = options.countsOnly ? { count: 7, items: [], nextCursor: null }
+      : { items: [{ id, matchedEvidence: ["invoices"], latestReported: { bill: "overdue" } }], nextCursor: "more" };
+    globalThis.fetch = async target => {
+      const url = new URL(String(target));
+      assert.equal(url.pathname, "/api/trpc/agentMail.list");
+      assert.deepEqual(superjson.deserialize(JSON.parse(url.searchParams.get("input")!)), {
+        category: "all", limit: 20, ...search, merchant: "store.test", ...options,
+      });
+      return Response.json({ result: { data: superjson.serialize(result) } });
+    };
+    const response = await executePromiseTool("list_emails", { ...search, ...options }, { accessToken: "pmcp_test" });
+    assert.deepEqual(response.structuredContent, result);
+  }
+});
+
 test("organization discovery and direct calls are fenced per grant and fail closed", async () => {
   const list = async (accessToken?: string) => {
     const reply = await handleMcpJsonRpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, accessToken ? { accessToken } : {});
@@ -115,6 +137,18 @@ test("invalid category, UUID, pagination, dates, extra fields and ranges never r
     ["list_emails", { category: "receipts", subjectFilter: "jobs" }],
     ["list_emails", { category: "receipts", evidenceFilter: "jobs" }],
     ["list_emails", { category: "receipts", evidenceFilter: "payments", subjectFilter: "orders" }],
+    ["list_emails", { evidenceFilters: [] }],
+    ["list_emails", { evidenceFilters: ["payments", "invoices", "orders", "deliveries", "jobs", "accounts", "school", "family", "support"] }],
+    ["list_emails", { evidenceFilter: "payments", evidenceFilters: ["orders"] }],
+    ["list_emails", { evidenceFilters: ["payments"], excludeEvidenceFilters: ["payments"] }],
+    ["list_emails", { category: "people", excludeEvidenceFilters: ["invoices"] }],
+    ["list_emails", { evidenceMode: "or" }],
+    ["list_emails", { evidenceFilters: ["link:bill:hidden"] }],
+    ["list_emails", { status: "settled" }],
+    ["list_emails", { merchant: "https://shop.test" }],
+    ["list_emails", { merchant: "shop.test", organization: "store.test" }],
+    ["list_emails", { countsOnly: true, explain: true }],
+    ["list_emails", { countsOnly: true, cursor: "more" }],
     ["list_emails", { category: "promotions", subjectFilter: "unknown" }],
     ["list_emails", { limit: 51 }],
     ["list_emails", { includeEvidence: "true" }],

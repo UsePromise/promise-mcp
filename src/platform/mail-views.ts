@@ -64,6 +64,8 @@ export const MAIL_EVIDENCE_FILTERS = {
   professional: { category: "people", label: "Professional correspondence" },
   introductions: { category: "people", label: "Introductions" },
   support: { category: "people", label: "Support conversations" },
+  tickets: { category: "receipts", label: "Ticket attachments" },
+  contracts: { category: "notifications", label: "Contract attachments" },
 } as const satisfies Record<string, { category: MailCategoryScope; label: string }>;
 export type MailEvidenceFilter = keyof typeof MAIL_EVIDENCE_FILTERS;
 export const MAIL_EVIDENCE_FILTER_IDS = Object.keys(MAIL_EVIDENCE_FILTERS) as [MailEvidenceFilter, ...MailEvidenceFilter[]];
