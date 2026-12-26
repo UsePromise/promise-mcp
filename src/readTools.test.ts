@@ -14,7 +14,7 @@ afterEach(() => { globalThis.fetch = originalFetch; });
 const id = "11111111-1111-4111-8111-111111111111";
 const args = {
   list_email_categories: {},
-  list_emails: { category: "receipts", query: " invoice ", limit: 2, from: "store@example.test" },
+  list_emails: { category: "receipts", query: " invoice ", limit: 2, from: "store@example.test", includeEvidence: true },
   get_email: { id },
   get_email_thread: { threadId: id },
   get_calendar_today: { limit: 3, offset: 3 },
@@ -100,6 +100,7 @@ test("invalid category, UUID, pagination, dates, extra fields and ranges never r
   for (const [name, input] of [
     ["list_emails", { category: "made-up" }],
     ["list_emails", { limit: 51 }],
+    ["list_emails", { includeEvidence: "true" }],
     ["list_emails", { after: "tomorrow" }],
     ["list_emails", { after: "2026-12-02T00:00:00Z", before: "2026-12-01T00:00:00Z" }],
     ["list_emails", { query: " " }],

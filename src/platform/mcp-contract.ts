@@ -44,6 +44,7 @@ export const mcpReadInputs = {
     after: time.optional(),
     before: time.optional(),
     hasAttachments: z.boolean().optional(),
+    includeEvidence: z.boolean().optional(),
     limit,
     cursor,
   }).strict().refine((input) => !input.after || !input.before ||
@@ -117,6 +118,7 @@ export const mcpReadTools = {
       after: { type: "string", format: "date-time", description: "Inclusive UTC instant (ISO 8601 with offset)." },
       before: { type: "string", format: "date-time", description: "Exclusive UTC instant (ISO 8601 with offset)." },
       hasAttachments: { type: "boolean" },
+      includeEvidence: { type: "boolean", description: "Review signals, supported categories/topics, historical action evidence, lifecycle (bill, order, subscription, reservation) and a conservative suggestion. States describe this message only, not current obligations or verified payment. At most 10 messages per page; follow nextCursor. Missing evidence is inconclusive. No bodies returned or classifications changed." },
       ...page,
     }),
   },

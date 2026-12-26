@@ -35,7 +35,7 @@ Read-only stored-data tools (require the matching platform release):
 | Tool | Purpose |
 | --- | --- |
 | `list_email_categories` | Discover canonical category IDs and descriptions. |
-| `list_emails` | List/search incoming stored emails by category, sender, dates, and attachments; cursor pagination. |
+| `list_emails` | List/search incoming stored emails by category, sender, dates, and attachments; cursor pagination. Set `includeEvidence: true` to review signals, supported categories/topics, historical requests and `lifecycle` evidence for bills, orders, subscriptions and reservations (up to 10 per page; follow `nextCursor`). States describe the message, not a verified current balance or obligation. A suggestion is not a filing decision. Missing signals are inconclusive. |
 | `get_email` | Read a stored email's bounded plain-text body without marking it read. |
 | `get_email_thread` | Read paginated stored conversation messages, including sent replies. |
 | `get_calendar_today` | Selected-calendar meeting preparation, not a complete calendar list. |

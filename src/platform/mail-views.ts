@@ -2,6 +2,14 @@ export const MAIL_CATEGORY_SCOPES = ["people", "newsletters", "notifications", "
 export const MAIL_VIEW_SCOPES = ["all", ...MAIL_CATEGORY_SCOPES] as const;
 export type MailViewScope = typeof MAIL_VIEW_SCOPES[number];
 export type MailCategoryScope = typeof MAIL_CATEGORY_SCOPES[number];
+// Topics are additive filters, never correction targets or filing destinations.
+export const MAIL_TOPICS = ["action", "review", "security-check", "security", "finance", "shopping", "subscriptions", "events"] as const;
+export type MailTopic = typeof MAIL_TOPICS[number];
+export const MAIL_TOPIC_LABELS: Record<MailTopic, string> = {
+  action: "Action", review: "Needs review", "security-check": "Security checks",
+  security: "Security & access", finance: "Bills & payments", shopping: "Orders & deliveries",
+  subscriptions: "Subscriptions & renewals", events: "Events & appointments",
+};
 export const MAIL_VIEW_LABELS: Record<MailViewScope, string> = {
   all: "All Mail", people: "People", newsletters: "Newsletters", notifications: "Notifications",
   promotions: "Promotions", receipts: "Receipts & orders", travel: "Travel",
