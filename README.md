@@ -46,7 +46,11 @@ Read-only stored-data tools (require the matching platform release):
 
 Email categories are Promise's `people`, `newsletters`, `notifications`,
 `promotions`, `receipts`, and `travel`, plus `all`. Discover them rather than
-inventing IDs. `list_emails` returns individual messages, not deduplicated
+inventing IDs. Use `subjectFilters` from `list_email_categories` to narrow
+`list_emails`, e.g. `{"category":"receipts","subjectFilter":"deliveries"}`.
+These filters match English and Norwegian wording in the first 500 subject
+characters, not body text or verified transaction states. They do not change
+categories or move mail. `list_emails` returns individual messages, not deduplicated
 conversations. Search covers only the stored full-text index, not the live or
 complete mailbox. Follow `nextCursor` with unchanged filters; use returned
 Promise UUIDs (not provider IDs) to fetch content. Bodies are limited to 16,000

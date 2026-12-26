@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAIL_VIEW_SCOPES } from "./mail-views.js";
+import { MAIL_SUBJECT_FILTER_IDS, MAIL_SUBJECT_FILTERS, MAIL_VIEW_SCOPES } from "./mail-views.js";
 
 export const MCP_DEFAULT_SCOPES = [
   "promise.memory.read",
@@ -39,6 +39,7 @@ export const mcpReadInputs = {
   list_email_categories: z.object({}).strict(),
   list_emails: z.object({
     category: z.enum(MAIL_VIEW_SCOPES).default("all"),
+    subjectFilter: z.enum(MAIL_SUBJECT_FILTER_IDS).optional(),
     query: z.string().trim().min(1).max(160).optional(),
     from: z.string().trim().min(1).max(254).optional(),
     after: time.optional(),
@@ -47,7 +48,8 @@ export const mcpReadInputs = {
     includeEvidence: z.boolean().optional(),
     limit,
     cursor,
-  }).strict().refine((input) => !input.after || !input.before ||
+  }).strict().refine(input => !input.subjectFilter || MAIL_SUBJECT_FILTERS[input.subjectFilter].category === input.category,
+    "Choose a subject filter for the selected category").refine((input) => !input.after || !input.before ||
     Date.parse(input.after) < Date.parse(input.before), "after must be earlier than before"),
   get_email: z.object({ id: uuid }).strict(),
   get_email_thread: z.object({ threadId: uuid, limit: limit.default(5), cursor }).strict(),
@@ -113,6 +115,8 @@ export const mcpReadTools = {
     scopes: ["promise.mail.read"],
     inputSchema: object({
       category: { type: "string", enum: [...MAIL_VIEW_SCOPES], default: "all" },
+      subjectFilter: { type: "string", enum: [...MAIL_SUBJECT_FILTER_IDS],
+        description: `Match subject wording, not verified state. Requires the corresponding category: ${MAIL_SUBJECT_FILTER_IDS.map(id => `${id} (${MAIL_SUBJECT_FILTERS[id].category})`).join(", ")}.` },
       query: { type: "string", minLength: 1, maxLength: 160 },
       from: { type: "string", minLength: 1, maxLength: 254, description: "Literal sender name or email substring." },
       after: { type: "string", format: "date-time", description: "Inclusive UTC instant (ISO 8601 with offset)." },
