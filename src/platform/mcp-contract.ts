@@ -167,7 +167,7 @@ export const mcpReadTools = {
       sortBy: { type: "string", enum: ["receivedAt", "dueDate"], description: "Newest received first, or earliest indexed due date per message (YYYY-MM-DD) first with undated messages last. A reported date does not establish a current obligation." },
       minConfidence: { type: "string", enum: [...confidenceLevels], description: "Minimum indexed message evidence strength (low < medium < high), not accuracy, probability or lifecycle certainty. Excludes unscored messages." },
       countsOnly: { type: "boolean", description: "Total matching stored messages, not transactions. No messages, cursor, explain or includeEvidence. Limit ignored." },
-      explain: { type: "boolean", description: "Include matched indexed evidence IDs and includeEvidence details, up to 10 messages per page." },
+      explain: { type: "boolean", description: "Include matched indexed evidence IDs and includeEvidence details, up to 10 messages per page. evidence.senderShadow compares recent and longer sender, template or layout history with message content and automation signals. These are estimates, not verified preferences or filing instructions. A null view means abstention." },
       subjectFilter: { type: "string", enum: [...MAIL_SUBJECT_FILTER_IDS],
         description: `Match subject wording, not verified state. Requires the corresponding category: ${MAIL_SUBJECT_FILTER_IDS.map(id => `${id} (${MAIL_SUBJECT_FILTERS[id].category})`).join(", ")}.` },
       query: { type: "string", minLength: 1, maxLength: 160 },
